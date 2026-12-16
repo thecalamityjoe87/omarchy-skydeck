@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "thecalamityjoe87.skydeck",
   "name": "Skydeck",
-  "version": "1.1.5",
+  "version": "1.1.6",
   "author": "thecalamityjoe87",
   "license": "MIT",
   "description": "A window overview in the shape of Mission Control: swipe up with three fingers and every window on the workspace spreads out, live, with the workspaces along the top. Click one to go to it, or drag it onto another workspace to send it there. Built on the compositor's own gestures, so it follows your fingers rather than playing an animation.",
