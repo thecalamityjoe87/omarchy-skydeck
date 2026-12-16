@@ -37,7 +37,7 @@ local WINDOW_MS = 90
 local state = { total = 0, marks = {} }
 
 local function say(what)
-  hl.dispatch(hl.dsp.event("aerial," .. what))
+  hl.dispatch(hl.dsp.event("skydeck," .. what))
 end
 
 -- Said once if the payload ever stops looking like the one described above,
@@ -164,7 +164,7 @@ local function omarchyHolds()
   return held
 end
 
-local ours = _G.__aerial_registered
+local ours = _G.__skydeck_registered
 local held = ours and {} or omarchyHolds()
 for _, fingers in ipairs({ 3, 4 }) do
   for _, direction in ipairs({ "up", "down" }) do
@@ -180,4 +180,4 @@ hl.gesture({ fingers = 3, direction = "up",   action = handlers("up") })
 hl.gesture({ fingers = 3, direction = "down", action = handlers("down") })
 hl.gesture({ fingers = 4, direction = "up",   action = handlers("allup") })
 hl.gesture({ fingers = 4, direction = "down", action = handlers("alldown") })
-_G.__aerial_registered = true
+_G.__skydeck_registered = true

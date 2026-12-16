@@ -1,4 +1,4 @@
-# Aerial
+# Skydeck
 
 A window overview for [Omarchy](https://omarchy.org), in the shape of macOS's
 Mission Control.
@@ -39,12 +39,14 @@ roughly where you expect it. Rows are justified like a photo gallery, and each
 carries its app's icon, which is what you recognise before you have read
 anything.
 
-**The desktops exist before you use them.** Hyprland only creates a workspace
-once something is on it, which makes an overview of your desktops useless for
-*putting* things somewhere. The strip always offers the first five — the same
-rule the bar follows — plus any other in use, and each one is a small picture of
+**The strip shows the desktops you have.** Each one in use is a small picture of
 that desktop: its wallpaper, with a block and an icon where every window sits.
-Drop a window on an empty one and it is created for you.
+The "+" at the end makes a new one: click it, or drop a window on it. Numbers
+stay in order: when the overview opens, gaps are closed by giving the
+workspaces new numbers, so one after a gap moves down.
+
+**It looks like your desktop.** Corners follow Hyprland's own rounding, and the
+background is your wallpaper, blurred.
 
 ## Using it
 
@@ -63,6 +65,7 @@ Drop a window on an empty one and it is created for you.
 | Drag a window onto a workspace | Send it there, and stay open |
 | Drag a window onto another window | Trade their places in the layout |
 | Middle-click, or the ✕ | Close that window |
+| The ✕ on a workspace | Delete it; its windows move to the one beside it |
 | `Esc` | Clear what you typed, then close |
 
 Every monitor gets its own overview, spreading its own workspace. The strip
@@ -71,7 +74,7 @@ belongs to the screen you swiped on.
 ## Installing
 
 ```bash
-omarchy plugin add https://github.com/ReidenXerx/omarchy-aerial --enable
+omarchy plugin add https://github.com/thecalamityjoe87/omarchy-skydeck --enable
 omarchy-restart-shell
 ```
 
@@ -81,7 +84,7 @@ Hyprland when the shell starts, and again after a config reload.
 For the keyboard shortcut, add this to `~/.config/hypr/bindings.lua`:
 
 ```lua
-o.bind("SUPER + A", "Window overview", "omarchy-shell shell toggle reidenxerx.aerial")
+o.bind("SUPER + A", "Window overview", "omarchy-shell shell toggle thecalamityjoe87.skydeck")
 ```
 
 ## Tuning
@@ -98,7 +101,7 @@ measures 3 to 4; the threshold sits at 2. Either way
 ## Removing
 
 ```bash
-omarchy plugin remove reidenxerx.aerial
+omarchy plugin remove thecalamityjoe87.skydeck
 omarchy-restart-shell
 ```
 
@@ -154,12 +157,11 @@ add yourself if you want it.
 - Hyprland 0.56 or newer, for the Lua gesture API
 - A touchpad, for the part that makes it worth having
 
-## Licence
+## Credits and license
 
-MIT
+Skydeck began as a fork of
+[Aerial by ReidenXerx](https://github.com/ReidenXerx/omarchy-aerial), and all
+credit for the original goes to them. Maintained by
+[thecalamityjoe87](https://github.com/thecalamityjoe87).
 
-## Support
-
-Aerial is free and always will be. If it earns a place in how you use your
-desktop, you can support its development at
-[donatello.to/DuduPhudu](https://donatello.to/DuduPhudu).
+[MIT](LICENSE).

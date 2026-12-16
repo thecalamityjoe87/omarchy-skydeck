@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Hyprland
@@ -22,7 +23,7 @@ PanelWindow {
   screen: surface.screenInfo
   visible: overlay.opened
   color: "transparent"
-  WlrLayershell.namespace: "omarchy-aerial"
+  WlrLayershell.namespace: "omarchy-skydeck"
   WlrLayershell.layer: WlrLayer.Overlay
   exclusionMode: ExclusionMode.Ignore
   anchors { top: true; bottom: true; left: true; right: true }
@@ -93,12 +94,19 @@ PanelWindow {
   readonly property var matching: surface.monitorWindows.filter(w => overlay.matches(w))
 
   // Room for the workspace strip along the top, the way Mission Control does.
-  readonly property real stripHeight: surface.leading ? Math.max(96, surface.height * 0.15) : 24
+  readonly property real stripHeight: surface.leading ? Math.max(130, surface.height * 0.24) : 24
   readonly property real padding: 32
 
   // The strip is laid out from these and hit-tested from these, so a dragged
   // window lands on the tile it looks like it is over.
-  readonly property real tileWidth: Math.max(96, surface.height * 0.15) * 0.92
+  // As big as the strip allows with room for the name below, and narrower only
+  // when there are too many to fit across the screen.
+  readonly property real tileWidth: {
+    const count = Math.max(1, overlay.workspaces.length)
+    const wanted = Math.max(130, surface.height * 0.24) * 0.64 * surface.width / Math.max(1, surface.height)
+    const room = (surface.width - surface.padding * 2 - (count - 1) * surface.tileGap) / count
+    return Math.max(1, Math.min(wanted, room))
+  }
   readonly property real tileHeight: surface.tileWidth * (surface.height / Math.max(1, surface.width))
   readonly property real tileGap: 16
   readonly property real tileTop: (surface.stripHeight - surface.tileHeight) / 2
@@ -223,19 +231,29 @@ PanelWindow {
 
     // The desktop goes away: the windows you are about to see spread out are
     // still sitting there underneath, and two of everything reads as a mess.
-    // What replaces them is the wallpaper they were covering, softened — loaded
-    // small and drawn large, which is a blur that costs nothing per frame,
-    // unlike asking the compositor for one.
+    // What replaces them is the wallpaper they were covering, blurred. The
+    // picture never changes, so the blur is worked out once and then reused.
     Image {
+      id: backdrop
       anchors.fill: parent
       source: overlay.wallpaperUrl
-      visible: overlay.wallpaper !== ""
-      opacity: overlay.veil
+      visible: false
       fillMode: Image.PreserveAspectCrop
-      sourceSize.width: 320
+      sourceSize.width: 1280
       smooth: true
       asynchronous: true
       cache: true
+    }
+
+    MultiEffect {
+      anchors.fill: parent
+      source: backdrop
+      visible: overlay.wallpaper !== ""
+      opacity: overlay.veil
+      autoPaddingEnabled: false
+      blurEnabled: true
+      blur: 1
+      blurMax: 64
     }
 
     Rectangle {
@@ -281,7 +299,7 @@ PanelWindow {
           ClippingRectangle {
             id: tile
             anchors.fill: parent
-            radius: 8
+            radius: Style.cornerRadius
             color: "#0B0B0E"
 
             // Each desktop is a small picture of the desktop: the same
@@ -291,7 +309,7 @@ PanelWindow {
               source: overlay.wallpaperUrl
               visible: overlay.wallpaper !== ""
               fillMode: Image.PreserveAspectCrop
-              sourceSize.width: 200
+              sourceSize.width: 480
               smooth: true
               asynchronous: true
               cache: true
@@ -313,7 +331,7 @@ PanelWindow {
                 y: mini.modelData.y * tile.height
                 width: Math.max(3, mini.modelData.w * tile.width)
                 height: Math.max(3, mini.modelData.h * tile.height)
-                radius: 3
+                radius: Math.min(3, Style.cornerRadius)
                 // Dark enough to read as a window against any wallpaper, rather
                 // than a grey square that could be anything.
                 color: mini.modelData.active ? Qt.rgba(0.10, 0.10, 0.13, 0.94)
@@ -324,7 +342,7 @@ PanelWindow {
 
                 IconImage {
                   anchors.centerIn: parent
-                  implicitSize: Math.round(Math.min(18, Math.min(mini.width, mini.height) * 0.62))
+                  implicitSize: Math.round(Math.min(32, Math.min(mini.width, mini.height) * 0.62))
                   source: overlay.iconFor(mini.modelData.appId)
                   visible: source !== "" && mini.width > 16 && mini.height > 14
                   opacity: space.focused || space.peeked ? 0.95 : 0.7
@@ -332,19 +350,18 @@ PanelWindow {
               }
             }
 
-            // An untouched workspace says so, instead of looking broken — and
-            // the one past the end offers itself.
+            // An empty workspace is just its wallpaper; only the one past the
+            // end is marked, to offer itself.
             Text {
               // Window titles are somebody else's string: a browser tab can put
               // anything in one. Rendered literally, never interpreted as markup.
               textFormat: Text.PlainText
               anchors.centerIn: parent
-              visible: space.plan.length === 0
-              text: space.modelData.fresh ? "\u002b" : "empty"
-              color: Qt.rgba(1, 1, 1, space.modelData.fresh ? 0.5 : 0.34)
+              visible: space.modelData.fresh
+              text: "\u002b"
+              color: Qt.rgba(1, 1, 1, 0.5)
               font.family: Style.font.family
-              font.pixelSize: space.modelData.fresh
-                              ? Math.round(Style.font.body * 1.6) : Style.font.caption
+              font.pixelSize: Math.round(Style.font.body * 1.6)
             }
           }
 
@@ -374,14 +391,47 @@ PanelWindow {
           }
 
           HoverHandler {
-            enabled: overlay.active && !overlay.everything
+            id: tileHover
+            enabled: overlay.active
             cursorShape: Qt.PointingHandCursor
-            onHoveredChanged: overlay.hoverWorkspace(space.modelData.id, hovered)
+            onHoveredChanged: if (!overlay.everything) overlay.hoverWorkspace(space.modelData.id, hovered)
           }
 
           TapHandler {
             enabled: overlay.active
-            onTapped: overlay.goToWorkspace(space.modelData.id)
+            // The ✕ sits on top of the tile, and a tap there reaches both.
+            onTapped: if (!remove.hovered) overlay.goToWorkspace(space.modelData.id)
+          }
+
+          // Delete this workspace; its windows move to the one beside it.
+          Rectangle {
+            anchors.right: parent.right
+            anchors.top: parent.top
+            // Right in the corner, just inside the ring.
+            anchors.margins: 2
+            width: 22
+            height: 22
+            radius: Style.cornerRadius
+            color: remove.hovered ? "#D2604F" : Qt.rgba(0, 0, 0, 0.72)
+            border.width: 1
+            border.color: Qt.rgba(1, 1, 1, 0.22)
+            visible: overlay.active && tileHover.hovered && overlay.dragKey === ""
+                     && space.modelData.heir > 0
+
+            Text {
+              textFormat: Text.PlainText
+              anchors.centerIn: parent
+              text: "×"
+              color: "#F4F1E9"
+              font.family: Style.font.family
+              font.pixelSize: Style.font.body
+            }
+
+            HoverHandler { id: remove }
+
+            TapHandler {
+              onTapped: overlay.removeWorkspace(space.modelData.id, space.modelData.heir)
+            }
           }
         }
       }
@@ -452,7 +502,8 @@ PanelWindow {
         Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
         Behavior on opacity { NumberAnimation { duration: 150 } }
 
-        readonly property real radius: 14 * overlay.veil
+        // The corners your windows really have, from Hyprland's own rounding.
+        readonly property real radius: Style.cornerRadius
 
         ClippingRectangle {
           id: frame
@@ -547,10 +598,11 @@ PanelWindow {
         Rectangle {
           anchors.right: parent.right
           anchors.top: parent.top
-          anchors.margins: 8
-          width: 26
-          height: 26
-          radius: 13
+          // Right in the corner, just inside the ring.
+          anchors.margins: 3
+          width: 28
+          height: 28
+          radius: Style.cornerRadius
           color: shut.hovered ? "#D2604F" : Qt.rgba(0, 0, 0, 0.62)
           border.width: 1
           border.color: Qt.rgba(1, 1, 1, 0.22)

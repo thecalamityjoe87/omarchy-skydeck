@@ -23,7 +23,7 @@ Scope {
 
   function findService() {
     if (root.service || !root.shell || typeof root.shell.serviceFor !== "function") return
-    root.service = root.shell.serviceFor("reidenxerx.aerial")
+    root.service = root.shell.serviceFor("thecalamityjoe87.skydeck")
   }
 
   onShellChanged: root.findService()
@@ -114,35 +114,39 @@ Scope {
   }
 
   readonly property var liveWorkspaces: {
-    // Hyprland only makes a workspace once something is on it, so the ones that
-    // exist are not the ones you can use. Always offer the first five — the
-    // rule the bar follows too — plus any other that exists, so there is
-    // somewhere to drag a window to before you have ever been there.
-    const ids = [1, 2, 3, 4, 5]
-    const existing = Hyprland.workspaces.values || []
-    for (const space of existing) {
-      if (space.id > 0 && space.id <= 10 && ids.indexOf(space.id) === -1) ids.push(space.id)
-    }
-    ids.sort((a, b) => a - b)
+    // Only the workspaces that exist: ones with windows, plus the one you are
+    // on. An empty one is not listed, which is what makes deleting one stick.
+    // The "+" at the end is where a new one comes from.
+    const existing = (Hyprland.workspaces.values || [])
+      .filter(w => w.id > 0 && w.id <= 10)
+      .sort((a, b) => a.id - b.id)
+    const ids = existing.map(w => w.id)
 
     const here = Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id : -1
-    const out = ids.map(id => {
-      const real = existing.find(w => w.id === id) || null
-      return {
-        id: id,
-        name: real && real.name ? real.name : String(id),
-        focused: id === here,
-        real: real !== null,
-        fresh: false,
-      }
-    })
+    const out = existing.map(space => ({
+      id: space.id,
+      name: space.name || String(space.id),
+      focused: space.id === here,
+      real: true,
+      fresh: false,
+      heir: root.heirOf(space, existing),
+    }))
 
-    // And somewhere to put things when five desktops are not enough.
-    const next = ids[ids.length - 1] + 1
-    if (next <= 10) {
-      out.push({ id: next, name: "+", focused: false, real: false, fresh: true })
-    }
+    // One past the last, or the first gap once ten is taken.
+    let next = ids.length ? ids[ids.length - 1] + 1 : 1
+    if (next > 10) next = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].find(id => ids.indexOf(id) === -1) || 0
+    if (next > 0) out.push({ id: next, name: "+", focused: false, real: false, fresh: true, heir: -1 })
     return out
+  }
+
+  /** Where a deleted workspace's windows go: the one before it on the same
+   *  monitor, else the one after, else -1 (a monitor's last one stays). */
+  function heirOf(space, existing) {
+    const name = space.monitor ? space.monitor.name : ""
+    const mates = existing.filter(w => w.id !== space.id && (w.monitor ? w.monitor.name : "") === name)
+    const before = mates.filter(w => w.id < space.id)
+    if (before.length) return before[before.length - 1].id
+    return mates.length ? mates[0].id : -1
   }
 
   // What each workspace holds, as fractions of its monitor, so a strip tile can
@@ -206,6 +210,12 @@ Scope {
   Connections {
     target: root.service
     function onArming() { root.sync() }
+    function onRenumbered() {
+      peeking.stop()
+      root.peekWanted = -1
+      root.peek = -1
+      resettle.restart()
+    }
   }
 
   onOpenedChanged: if (!root.opened) root.forget()
@@ -307,6 +317,25 @@ Scope {
     if (!address) return
     Hyprland.dispatch('hl.dsp.window.close({ window = "address:0x' + address + '" })')
     if (root.selectedKey === address) root.selectedKey = ""
+    if (root.service) root.service.refreshModels()
+    resettle.restart()
+  }
+
+  /** Hyprland drops a workspace by itself once it is empty and not on screen,
+   *  so deleting one is moving its windows out and stepping off it. */
+  function removeWorkspace(id, heir) {
+    if (id <= 0 || heir <= 0) return
+    for (const top of (Hyprland.toplevels.values || [])) {
+      if (!top.workspace || top.workspace.id !== id) continue
+      Hyprland.dispatch('hl.dsp.window.move({ window = "address:0x' + top.address
+                        + '", workspace = "' + heir + '", follow = false })')
+    }
+    const space = (Hyprland.workspaces.values || []).find(w => w.id === id)
+    if (space && space.active) Hyprland.dispatch('hl.dsp.focus({ workspace = "' + heir + '" })')
+
+    peeking.stop()
+    root.peekWanted = -1
+    root.peek = -1
     if (root.service) root.service.refreshModels()
     resettle.restart()
   }

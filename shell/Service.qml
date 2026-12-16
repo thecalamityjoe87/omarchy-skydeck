@@ -61,8 +61,47 @@ Item {
     Hyprland.refreshToplevels()
   }
 
+  // Workspaces were given new numbers, so a snapshot of them is out of date.
+  signal renumbered()
+
+  // Close the gaps in the numbering, so the desktops always read 1, 2, 3.
+  // Hyprland drops an empty workspace and leaves the rest as they were. These
+  // are the real ids, so the bar and the number keys agree with the strip.
+  //
+  // One chunk of Lua, so nothing can change between looking and renumbering.
+  // Omarchy gives each monitor a block of ten, and each block is closed up on
+  // its own. While workspaces from an unplugged monitor are lodging here,
+  // Omarchy remembers them by number, so nothing is touched.
+  readonly property string tidyLua: `function()
+    local state = os.getenv("XDG_STATE_HOME")
+    if not state or state == "" then state = os.getenv("HOME") .. "/.local/state" end
+    local lodgers = io.open(state .. "/omarchy/monitors/workspaces-merged", "r")
+    if lodgers then
+      local text = lodgers:read("a")
+      lodgers:close()
+      if text:match("%S") then return end
+    end
+    local ids = {}
+    for _, w in ipairs(hl.get_workspaces()) do
+      if not w.special and w.id and w.id > 0 then ids[#ids + 1] = w.id end
+    end
+    table.sort(ids)
+    local used = {}
+    for _, id in ipairs(ids) do
+      local block = (id - 1) // 10
+      used[block] = (used[block] or 0) + 1
+      local want = block * 10 + used[block]
+      if want ~= id then
+        hl.dispatch(hl.dsp.workspace.change_id({ workspace = tostring(id), id = want }))
+      end
+    end
+  end`
+
+  function tidy() { Hyprland.dispatch(service.tidyLua) }
+
   function show() {
     service.aim()
+    service.tidy()
     service.arming()
     service.refreshModels()
     // Let the answers arrive before the thumbnails start flying, or they fly
@@ -188,7 +227,7 @@ Item {
     if (what === "shape") {
       // Only ever sent when the Lua half could not find the movement in what
       // Hyprland gave it, which means this plugin needs updating.
-      console.warn("aerial: cannot read the swipe — Hyprland's gesture payload is now " + rest)
+      console.warn("skydeck: cannot read the swipe — Hyprland's gesture payload is now " + rest)
       return
     }
 
@@ -206,6 +245,7 @@ Item {
         if (service.t > 0.999) return
         service.everything = wantsEverything
         service.aim()
+        service.tidy()
         service.arming()
       } else {
         // Swiping down puts the overview away from anywhere it is visible,
@@ -281,16 +321,23 @@ Item {
         return
       }
 
-      // hl.dsp.event("aerial,…") arrives as custom>>aerial,…
+      // hl.dsp.event("skydeck,…") arrives as custom>>skydeck,…
       const data = event.data || ""
-      if (name === "aerial") {
+      if (name === "skydeck") {
         service.onGesture(data)
         return
       }
-      if (name === "custom" && data.startsWith("aerial,")) {
+      if (name === "custom" && data.startsWith("skydeck,")) {
         service.onGesture(data.slice(7))
         return
       }
+
+      if (name === "changeworkspaceid") {
+        service.refreshModels()
+        service.renumbered()
+        return
+      }
+      if (name === "destroyworkspacev2" && service.showing) service.tidy()
 
       if (service.stirring.indexOf(name) >= 0) freshen.restart()
     }
