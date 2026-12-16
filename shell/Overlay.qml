@@ -45,6 +45,8 @@ Scope {
   readonly property real t: root.service ? root.service.t : 0
   readonly property bool active: root.service ? root.service.open : false
   readonly property bool everything: root.service ? root.service.everything : false
+  readonly property bool moving: root.service ? root.service.moving : false
+  readonly property bool closing: root.service ? root.service.closing : false
   readonly property string leadMonitor: root.service ? root.service.monitorName : ""
 
   // The real windows stay mapped underneath, so the veil is what hides them. It
@@ -176,6 +178,19 @@ Scope {
     return out
   }
 
+  // Where a choice is taking you, known before the compositor has got there.
+  // On the way out only that workspace's windows land; the rest fade, rather
+  // than flying onto a desktop they are not on and vanishing.
+  property int heading: -1
+  property string headingMonitor: ""
+
+  function headFor(id, monitorName) {
+    root.heading = id
+    root.headingMonitor = monitorName || root.leadMonitor
+  }
+
+  onClosingChanged: if (!root.closing) root.heading = -1
+
   // What the overview is drawing: the snapshot, never the live models.
   property var shot: []
   property var workspaces: []
@@ -300,16 +315,40 @@ Scope {
 
   // ------------------------------------------------------------ acting on it
 
+  /** Focus something that may be on another workspace, without the compositor
+   *  sliding between the two. The overview is already the transition, and a
+   *  slide underneath means the thumbnails land on windows still moving. Only
+   *  the first frames need it off, and they are behind the overview. */
+  function travel(dispatcher, workspaceId) {
+    const space = (Hyprland.workspaces.values || []).find(w => w.id === workspaceId)
+    if (space && space.active) {
+      Hyprland.dispatch(dispatcher)
+      return
+    }
+    Hyprland.dispatch(`function()
+      local animated = hl.get_config("animations.enabled")
+      if animated then
+        hl.config({ animations = { enabled = false } })
+        hl.timer(function() hl.config({ animations = { enabled = true } }) end, { timeout = 60, type = "oneshot" })
+      end
+      hl.dispatch(${dispatcher})
+    end`)
+  }
+
   function dismiss() { if (root.service) root.service.hide() }
 
   function focusWindow(address) {
     if (!address) return
-    Hyprland.dispatch('hl.dsp.focus({ window = "address:0x' + address + '" })')
+    const win = root.shot.find(w => w.key === address)
+    if (win) root.headFor(win.workspace, win.monitor)
+    root.travel('hl.dsp.focus({ window = "address:0x' + address + '" })', win ? win.workspace : -1)
     root.dismiss()
   }
 
   function goToWorkspace(id) {
-    Hyprland.dispatch('hl.dsp.focus({ workspace = "' + id + '" })')
+    const space = (Hyprland.workspaces.values || []).find(w => w.id === id)
+    root.headFor(id, space && space.monitor ? space.monitor.name : "")
+    root.travel('hl.dsp.focus({ workspace = "' + id + '" })', id)
     root.dismiss()
   }
 

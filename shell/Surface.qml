@@ -50,6 +50,12 @@ PanelWindow {
     return surface.monitor && surface.monitor.activeWorkspace ? surface.monitor.activeWorkspace.id : -1
   }
 
+  // The desktop this screen will be showing once the overview is gone.
+  readonly property int landingWorkspace: {
+    if (overlay.heading > 0 && overlay.headingMonitor === surface.monitorName) return overlay.heading
+    return surface.monitor && surface.monitor.activeWorkspace ? surface.monitor.activeWorkspace.id : -1
+  }
+
   // Every window on this screen, whichever desktop it is on. This is what the
   // cards are built from, and it deliberately does not depend on which
   // workspace is being shown: a new array makes the Repeater throw away every
@@ -468,7 +474,8 @@ PanelWindow {
         readonly property var slot: surface.slots[card.modelData.key] || null
         // On the desktop being shown, which peeking changes without rebuilding
         // anything: the card is already here, it just fades in.
-        readonly property bool here: overlay.everything || surface.searching
+        readonly property bool here: overlay.closing ? card.modelData.workspace === surface.landingWorkspace
+                                     : overlay.everything || surface.searching
                                      || card.modelData.workspace === surface.shownWorkspace
         readonly property bool shown: card.here && overlay.matches(card.modelData)
         readonly property bool hovered: hover.hovered && overlay.active
@@ -498,10 +505,13 @@ PanelWindow {
         // shrinks further over somewhere it would land, so it stops covering
         // what it is about to drop into.
         scale: card.dragging ? (overlay.dragTarget > 0 || overlay.dropOnKey !== "" ? 0.4 : 0.82)
-             : (card.picked ? 1.035 : 1)
+             : 1 + card.lift * overlay.t
         opacity: card.shown ? (card.dragging ? 0.94 : 1) : 0
         visible: card.opacity > 0.01
-        Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+        Behavior on scale { enabled: overlay.active; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+        // The chosen window stands a little proud of the rest. Tied to `t`, so it
+        // is back to the window's real size by the time it lands on it.
+        property real lift: card.picked ? 0.035 : 0
         Behavior on opacity { NumberAnimation { duration: 150 } }
 
         // The corners your windows really have, from Hyprland's own rounding.
@@ -513,7 +523,8 @@ PanelWindow {
           radius: card.radius
           // Under the capture, so a window whose first frame has not arrived
           // yet reads as a tile and not as a hole.
-          color: "#101014"
+          // Only once it is under way: before that it sits on the real window.
+          color: shot.hasContent || overlay.t > 0.15 ? "#101014" : "transparent"
 
           ScreencopyView {
             id: shot
@@ -533,7 +544,10 @@ PanelWindow {
             target: overlay
             // Only the cards you can actually see are worth a frame; the rest
             // are kept alive purely so that showing them is instant.
-            function onBeatChanged() { if (card.shown) shot.captureFrame() }
+            // Not while they are moving, unless there is nothing to show yet.
+            function onBeatChanged() {
+              if (card.shown && (!overlay.moving || !shot.hasContent)) shot.captureFrame()
+            }
           }
 
           // Coming into view does not wait for the next beat. Without this a

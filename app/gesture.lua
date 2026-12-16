@@ -165,6 +165,13 @@ local function omarchyHolds()
 end
 
 local ours = _G.__skydeck_registered
+
+-- The overview starts and ends exactly on top of the windows it stands in for.
+-- The compositor fading the surface as well would show both at once.
+if not ours then
+  hl.layer_rule({ match = { namespace = "^omarchy-skydeck$" }, no_anim = true, animation = "none" })
+end
+
 local held = ours and {} or omarchyHolds()
 for _, fingers in ipairs({ 3, 4 }) do
   for _, direction in ipairs({ "up", "down" }) do

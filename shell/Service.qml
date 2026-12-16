@@ -40,6 +40,12 @@ Item {
   // on screen instead of snapping to an end first.
   property real scrubFrom: 0
 
+  // True while the thumbnails are travelling, by hand or on their own. Anything
+  // that can wait until they stop should: work done in between is a hitch.
+  readonly property bool moving: opener.running || service.scrub !== ""
+  // On the way out for good, as opposed to being dragged about by a swipe.
+  property bool closing: false
+
   readonly property int fingers: 3
 
   // "Get ready" — raised before `t` leaves zero, so the overlay can take its
@@ -99,21 +105,27 @@ Item {
 
   function tidy() { Hyprland.dispatch(service.tidyLua) }
 
+  // Put the overview on screen while it still looks exactly like the desktop.
+  // Its first frame is the slow one, and taken mid-flight it is a visible jump.
+  function warm() { if (service.t < 0.0011) service.t = 0.0011 }
+
   function show() {
     service.aim()
     service.tidy()
     service.arming()
+    service.closing = false
+    service.warm()
     service.refreshModels()
     // Let the answers arrive before the thumbnails start flying, or they fly
-    // from nowhere. Short enough to be invisible, long enough for one round
-    // trip; the gesture skips it because at the start of a swipe the
+    // from nowhere, and let the surface draw its first frame. Short enough to
+    // be invisible, long enough for both; the gesture skips it because at the start of a swipe the
     // thumbnails are still sitting exactly on top of their windows.
     settle.restart()
   }
 
   Timer {
     id: settle
-    interval: 70
+    interval: 120
     onTriggered: service.glideTo(true, 0)
   }
 
@@ -130,6 +142,7 @@ Item {
   // moving, so finishing it slowly would feel like the desktop caught it.
   function glideTo(wantOpen, speed) {
     const target = wantOpen ? 1 : 0
+    service.closing = !wantOpen
     const remaining = Math.abs(target - service.t)
     const haste = 1 + Math.min(3, Math.max(0, speed || 0))
     opener.to = target
@@ -191,6 +204,7 @@ Item {
 
   onShowingChanged: {
     if (service.showing) return
+    service.closing = false
     service.findTheWallpaper()
     // Reset once it is fully away, not while it is still closing, or the
     // spread rearranges itself on the way out.
@@ -247,6 +261,7 @@ Item {
         service.aim()
         service.tidy()
         service.arming()
+        service.warm()
       } else {
         // Swiping down puts the overview away from anywhere it is visible,
         // including halfway through opening. On the bare desktop the gesture
@@ -257,6 +272,7 @@ Item {
       opener.stop()
       service.scrubFrom = service.t
       service.scrub = who
+      service.closing = false
       break
 
     case "move":
@@ -346,7 +362,8 @@ Item {
   Timer {
     id: freshen
     interval: 180
-    onTriggered: service.refreshModels()
+    // Not while the thumbnails are moving; ask again once they have landed.
+    onTriggered: service.moving ? freshen.restart() : service.refreshModels()
   }
 
   Timer {
