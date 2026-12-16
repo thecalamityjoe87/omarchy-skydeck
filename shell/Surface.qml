@@ -96,6 +96,8 @@ PanelWindow {
   // Room for the workspace strip along the top, the way Mission Control does.
   readonly property real stripHeight: surface.leading ? Math.max(130, surface.height * 0.24) : 24
   readonly property real padding: 32
+  // The names under the bottom row hang below it, past what the padding holds.
+  readonly property real captionRoom: Math.round(Style.font.caption * 1.35) + 8
 
   // The strip is laid out from these and hit-tested from these, so a dragged
   // window lands on the tile it looks like it is over.
@@ -145,7 +147,7 @@ PanelWindow {
     if (surface.matching.length === 0 || surface.width <= 0) return ({})
     const area = {
       width: surface.width - surface.padding * 2,
-      height: surface.height - surface.stripHeight - surface.padding * 2,
+      height: surface.height - surface.stripHeight - surface.padding * 2 - surface.captionRoom,
     }
     const options = { gap: 26, rowGap: 62, maxScale: 0.78 }
 
@@ -212,7 +214,7 @@ PanelWindow {
     if (!overlay.everything || surface.shownWindows.length === 0 || surface.width <= 0) return []
     const area = {
       width: surface.width - surface.padding * 2,
-      height: surface.height - surface.stripHeight - surface.padding * 2,
+      height: surface.height - surface.stripHeight - surface.padding * 2 - surface.captionRoom,
     }
     const groups = Layout.groupBy(surface.shownWindows, w => w.workspace)
     return Layout.columns(groups, area, { gap: 26, rowGap: 62, maxScale: 0.78 }).map(column => ({
