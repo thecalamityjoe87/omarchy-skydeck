@@ -328,7 +328,7 @@ Item {
         return
       }
       if (name === "custom" && data.startsWith("skydeck,")) {
-        service.onGesture(data.slice(7))
+        service.onGesture(data.slice("skydeck,".length))
         return
       }
 
