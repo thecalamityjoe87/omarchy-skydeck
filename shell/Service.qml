@@ -217,6 +217,30 @@ Item {
     lua.running = true
   }
 
+  // At login the registration can be lost: the compositor is still loading its
+  // plugins and config while the shell starts, and a reload that lands before
+  // we are listening takes the gestures with it unannounced. So look again a
+  // few times, and register only if they are missing.
+  function ensureGesture() {
+    if (lua.running) return
+    const path = service.gestureFile.replace(/\\/g, "\\\\").replace(/"/g, '\\"')
+    lua.command = ["/usr/bin/hyprctl", "eval",
+      'if not _G.__skydeck_registered then dofile("' + path + '") end']
+    lua.running = true
+  }
+
+  Timer {
+    id: recheck
+    property int left: 10
+    interval: 3000
+    repeat: true
+    running: left > 0
+    onTriggered: {
+      left--
+      service.ensureGesture()
+    }
+  }
+
   // A swipe shorter than this cannot open the overview however fast it was:
   // a flick has to be deliberate, not a brush against the pad.
   readonly property real flickFloor: 0.08
