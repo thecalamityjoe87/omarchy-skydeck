@@ -169,9 +169,9 @@ Item {
 
   // The desktop's own wallpaper, which the overview sits on and every workspace
   // tile is a small picture of. Omarchy keeps it behind a symlink that moves
-  // when the theme changes, so resolve it rather than remember it — but never
-  // while a swipe is running: this looks it up at startup and whenever the
-  // overview closes, so it is already known by the time one opens.
+  // when the theme or the wallpaper changes, so resolve it rather than remember
+  // it: at startup, and whenever the link moves, so the new picture is already
+  // known by the time the overview opens.
   property string wallpaper: ""
 
   // Resolved in QML rather than by a shell, and `readlink` by absolute path:
@@ -195,11 +195,46 @@ Item {
         if (path.startsWith("/")) service.wallpaper = path
       }
     }
+    onExited: {
+      if (!service.wallpaperStale) return
+      service.wallpaperStale = false
+      Qt.callLater(service.findTheWallpaper)
+    }
   }
 
+  // The link moved while it was being read, so what came back may be the old
+  // wallpaper: read it once more.
+  property bool wallpaperStale: false
+
   function findTheWallpaper() {
-    if (service.backgroundLink === "" || findWallpaper.running) return
+    if (service.backgroundLink === "") return
+    if (findWallpaper.running) {
+      service.wallpaperStale = true
+      return
+    }
     findWallpaper.running = true
+  }
+
+  // The folder is watched rather than the link, because changing the wallpaper
+  // replaces the link with a new one. Omarchy depends on inotifywait itself.
+  Process {
+    id: watchWallpaper
+    running: service.backgroundLink !== ""
+    command: ["/usr/bin/inotifywait", "-q", "-m", "-e", "create,moved_to", "--format", "%f",
+              service.backgroundLink.slice(0, service.backgroundLink.lastIndexOf("/"))]
+    stdout: SplitParser {
+      onRead: function (name) { if (name === "background") service.findTheWallpaper() }
+    }
+    onExited: rewatch.restart()
+  }
+
+  Timer {
+    id: rewatch
+    interval: 5000
+    onTriggered: {
+      watchWallpaper.running = true
+      service.findTheWallpaper()
+    }
   }
 
   onShowingChanged: {
